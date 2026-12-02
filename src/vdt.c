@@ -88,6 +88,46 @@ static void restore_state(void)
     w_bg = saved.w_bg; w_ul = saved.w_ul; w_mask = saved.w_mask;
 }
 
+
+/* --- DRCS : jeux de caractères redéfinis par le serveur --------------
+   US # sp sp sp B|C I : on va redéfinir G'0 (lettres) ou G'1 (mosaïques) ;
+   US # c 0 : premier caractère redéfini (c), puis pour chaque caractère
+   jusqu'à 14 « sextets » (0x40-0x7F, 6 bits chacun, 8x10 points) terminés
+   par 0x30 ; un US termine le chargement.
+   ESC ( sp B / ESC ( @ : G0 pris dans G'0 / G0 normal ;
+   ESC ) sp C / ESC ) c : G1 pris dans G'1 / G1 normal.
+   Les caractères 0x21 à 0x7E sont redéfinissables ; dans vch, un caractère
+   redéfini est noté 0x80 | (code - 0x21). */
+#define DRCS_N 94
+#define DRCS_H 10
+static unsigned char drcs[2][DRCS_N * DRCS_H];
+static unsigned char drcs_use0, drcs_use1;   /* G0 / G1 remplacés par G'0 / G'1 */
+static unsigned char drcs_set, drcs_chr, drcs_n, drcs_sx[14];
+static unsigned char desig;                  /* 0x28 (G0) ou 0x29 (G1) */
+static unsigned char no_drcs;                /* caractère obtenu par SS2 */
+
+static void drcs_define(void)
+{
+    unsigned char r[10], i, j;
+    unsigned char *d;
+    for (i = drcs_n; i < 14; ++i)
+        drcs_sx[i] = 0;
+    /* 4 sextets -> 3 octets */
+    for (i = 0, j = 0; i < 9; i += 3, j += 4) {
+        r[i] = (drcs_sx[j] << 2) | (drcs_sx[j + 1] >> 4);
+        r[i + 1] = (drcs_sx[j + 1] << 4) | (drcs_sx[j + 2] >> 2);
+        r[i + 2] = (drcs_sx[j + 2] << 6) | drcs_sx[j + 3];
+    }
+    r[9] = (drcs_sx[12] << 2) | (drcs_sx[13] >> 4);
+    if (drcs_chr >= 0x21 && drcs_chr <= 0x7E) {
+    d = drcs[drcs_set] + (drcs_chr - 0x21) * DRCS_H;
+    for (i = 0; i < 10; ++i)
+        d[i] = r[i];
+    }
+    ++drcs_chr;
+    drcs_n = 0;
+}
+
 /* --- rendu ---------------------------------------------------------- */
 
 /* Zone en vigueur juste avant la case zc_idx : fond, soulignement, masque.
@@ -136,16 +176,19 @@ static void render(void)
         zone_scan(r_idx, r_col);
     f = at & A_FG;
     if (t == T_MOS) {
-        dc_src = ((at & A_SEP) ? font_g1s : font_g1) + (vch[r_idx] * 10);
+        dc_src = (vch[r_idx] & 0x80) ? drcs[1] + (vch[r_idx] & 0x7F) * DRCS_H
+               : ((at & A_SEP) ? font_g1s : font_g1) + (vch[r_idx] * 10);
         dc_flags = 0;
         k = b & B_BG;
     } else if (t == T_G1L) {
-        dc_src = font_g0 + (vch[r_idx] * 10);
+        dc_src = (vch[r_idx] & 0x80) ? drcs[0] + (vch[r_idx] & 0x7F) * DRCS_H
+                                  : font_g0 + (vch[r_idx] * 10);
         dc_flags = 0;
         k = b & B_BG;
     } else {
         k = (t == T_DELIM) ? (b & B_BG) : z_bg;
-        dc_src = font_g0 + (vch[r_idx] * 10);
+        dc_src = (vch[r_idx] & 0x80) ? drcs[0] + (vch[r_idx] & 0x7F) * DRCS_H
+                                  : font_g0 + (vch[r_idx] * 10);
         /* un délimiteur n'est souligné que si le soulignement continue
            des deux côtés : l'espace qui ouvre ou ferme une zone soulignée
            ne l'est pas, comme sur un Minitel */
@@ -365,7 +408,10 @@ static void print(unsigned char c)
     unsigned char w = 1, h = 1, at, sz;
     if (g1) {
         /* pavés : bits 0-4 et bit 6 (le bit 5 ne compte pas) */
-        c = (c & 0x1F) | ((c & 0x40) >> 1);
+        if (drcs_use1 && row != 0 && c > 0x20 && c < 0x7F)
+            c = 0x80 | (c - 0x21);             /* mosaïque redéfinie */
+        else
+            c = (c & 0x1F) | ((c & 0x40) >> 1);
         put_cell(row, col, c, fg | (blink ? A_BLINK : 0) | T_MOS | (sep ? A_SEP : 0), bg, 0);
     } else {
         unsigned char delim = (c == 0x20) && (w_bg != 0xFF || w_ul != 0xFF || w_mask != 0xFF);
@@ -380,6 +426,8 @@ static void print(unsigned char c)
         } else {
             at |= T_CHAR | (blink ? A_BLINK : 0);
         }
+        if (drcs_use0 && !no_drcs && row != 0 && c > 0x20 && c < 0x7F)
+            c = 0x80 | (c - 0x21);             /* lettre redéfinie */
         /* cases occupées : la rangée du curseur est la moitié basse */
         if (h == 2) {
             sz = (size & (F_DW | F_DH)) | F_TOP;
@@ -399,7 +447,8 @@ static void print(unsigned char c)
 
 enum {
     S_NORMAL, S_ESC, S_US1, S_US2, S_REP, S_SS2, S_SS2ACC, S_SKIP1,
-    S_PRO, S_CSI, S_HASH, S_HASH2, S_DESIG, S_DESIG2, S_DRCS
+    S_PRO, S_CSI, S_HASH, S_HASH2, S_DESIG, S_DESIG2, S_DRCS,
+    S_DRCSH, S_DRCSI, S_DRCS1, S_DRCSD
 };
 static unsigned char state;
 static unsigned char arg, pro_n, pro_i, pro[3];
@@ -417,7 +466,11 @@ static void do_pro(void)
 {
     if (pro_n == 1) {
         if (pro[0] == 0x7B)                       /* ENQROM : identification */
-            set_reply("\x01" "Cu;" "\x04", 5);    /* Minitel 1B */
+#ifdef KIOSQUE16
+            set_reply("\x01" "W16" "\x04", 5);    /* identifiant : Kiosque 16 */
+#else
+            set_reply("\x01" "W32" "\x04", 5);    /* identifiant : Kiosque 32 */
+#endif
     } else if (pro_n == 2) {
         if (pro[0] == 0x69 || pro[0] == 0x6A) {   /* début / fin de fonction */
             unsigned char on = pro[0] == 0x69;
@@ -635,7 +688,7 @@ static void esc(unsigned char c)
     case 0x3A: pro_n = 2; pro_i = 0; state = S_PRO; break;
     case 0x3B: pro_n = 3; pro_i = 0; state = S_PRO; break;
     case 0x23: state = S_HASH; break;
-    case 0x28: case 0x29: state = S_DESIG; break;
+    case 0x28: case 0x29: desig = c; state = S_DESIG; break;
     case 0x61: {                                       /* position du curseur */
         unsigned char r[3];
         r[0] = 0x1F; r[1] = 0x40 + row; r[2] = 0x41 + col;
@@ -679,11 +732,11 @@ void vdt_put(unsigned char c)
             return;
         }
         state = S_NORMAL;
-        if (!g1) { last_char = g2_simple(c); print(last_char); }
+        if (!g1) { last_char = g2_simple(c); no_drcs = 1; print(last_char); no_drcs = 0; }
         return;
     case S_SS2ACC:
         state = S_NORMAL;
-        if (!g1) { last_char = g2_accent(arg, c); print(last_char); }
+        if (!g1) { last_char = g2_accent(arg, c); no_drcs = 1; print(last_char); no_drcs = 0; }
         return;
     case S_SKIP1:
         state = S_NORMAL;
@@ -717,14 +770,58 @@ void vdt_put(unsigned char c)
                 redraw_row(r);
         }
         return;
-    case S_DESIG:
-        state = (c == 0x20) ? S_DESIG2 : S_NORMAL;
+    case S_DESIG:                      /* ESC ( ou ESC ) */
+        if (c == 0x20) {
+            state = S_DESIG2;
+            return;
+        }
+        state = S_NORMAL;
+        if (desig == 0x28 && c == 0x40) drcs_use0 = 0;
+        else if (desig == 0x29 && c == 0x63) drcs_use1 = 0;
         return;
-    case S_DESIG2:
+    case S_DESIG2:                     /* ESC ( sp B ou ESC ) sp C */
+        state = S_NORMAL;
+        if (desig == 0x28 && c == 0x42) drcs_use0 = 1;
+        else if (desig == 0x29 && c == 0x43) drcs_use1 = 1;
+        return;
+    case S_DRCS:                       /* après US # */
+        if (c == 0x20) {
+            state = S_DRCSH;
+        } else {
+            drcs_chr = c;
+            state = S_DRCS1;
+        }
+        return;
+    case S_DRCSH:                      /* US # sp sp sp B|C I */
+        if (c == 0x20)
+            return;
+        if (c == 0x42 || c == 0x43) {
+            drcs_set = c - 0x42;
+            state = S_DRCSI;
+        } else {
+            state = S_NORMAL;
+        }
+        return;
+    case S_DRCSI:
         state = S_NORMAL;
         return;
-    case S_DRCS:                       /* jeux redéfinis : ignorés pour l'instant */
-        if (c == 0x1F) state = S_US1;
+    case S_DRCS1:                      /* US # c 0 */
+        if (c == 0x30) {
+            drcs_n = 0;
+            state = S_DRCSD;
+        } else {
+            state = S_NORMAL;
+        }
+        return;
+    case S_DRCSD:                      /* dessins des caractères */
+        if (c == 0x30) {
+            drcs_define();
+        } else if (c == 0x1F) {
+            drcs_define();
+            state = S_US1;
+        } else if (drcs_n < 14) {
+            drcs_sx[drcs_n++] = (c - 0x40) & 0x3F;
+        }
         return;
     }
 }
@@ -747,6 +844,8 @@ void vdt_reset(void)
     vdt_cursor_on = 0;
     vdt_reply_len = 0;
     last_char = 0x20;
+    drcs_use0 = drcs_use1 = 0;
+    memset(drcs, 0, sizeof(drcs));
     reset_attr();
     save_state();
     clear_rows(0, 25);
