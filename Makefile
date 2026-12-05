@@ -1,8 +1,8 @@
 # Kiosque 32 : terminal Minitel pour Windows 95 à 11 (i686, sans bibliothèque C).
 # Kiosque 16 (make win16) : même source, Windows 3.1 à XP 32 bits (Open Watcom).
-# Les fichiers produits vont hors de ~/Documents (synchronisé par iCloud).
-BUILD  ?= $(HOME)/Library/Caches/kiosque32/build
-DIST   ?= $(HOME)/Documents/dev/livrables/kiosque32
+# Les fichiers produits vont hors des sources, dans ~/.cache.
+BUILD  ?= $(HOME)/.cache/kiosque32/build
+DIST   ?= $(HOME)/dev/livrables/kiosque32
 CROSS  ?= i686-w64-mingw32-
 CC      = $(CROSS)gcc
 WINDRES = $(CROSS)windres
@@ -27,7 +27,7 @@ all: $(EXE)
 # Les sources sont en UTF-8 ; Windows 9x/2000 attend du Windows-1252.
 $(BUILD)/src/%: src/%
 	@mkdir -p $(dir $@)
-	iconv -f UTF-8 -t CP1252 $< > $@
+	iconv -f UTF-8 -t CP1252//TRANSLIT $< > $@
 
 src/font.c: tools/mkfont.py fonts/unscii-8.hex
 	python3 tools/mkfont.py fonts/unscii-8.hex $@
@@ -50,9 +50,9 @@ $(EXE): $(patsubst %.c,$(BUILD)/%.o,$(SRC)) $(BUILD)/res.o
 	@ls -l $@
 
 # --- Kiosque 16 : Open Watcom v2 (instantané de github.com/open-watcom) -----
-OW      ?= $(HOME)/Library/Caches/kiosque16/ow
-OWBIN   ?= $(OW)/armo64
-BUILD16 ?= $(HOME)/Library/Caches/kiosque16/build
+OW      ?= /opt/watcom
+OWBIN   ?= $(OW)/binl64
+BUILD16 ?= $(HOME)/.cache/kiosque16/build
 SRC16   = kiosque.c vdt.c fb.c font.c proto.c
 OWENV   = WATCOM=$(OW) INCLUDE=$(OW)/h/win:$(OW)/h PATH=$(OWBIN):$$PATH
 # -ml modèle large, -zw prologues Windows, -zt : gros tableaux hors de DGROUP
@@ -63,7 +63,7 @@ win16: $(EXE16)
 
 $(BUILD16)/src/%: src/%
 	@mkdir -p $(dir $@)
-	iconv -f UTF-8 -t CP1252 $< > $@
+	iconv -f UTF-8 -t CP1252//TRANSLIT $< > $@
 
 $(BUILD16)/src/kiosque.ico: src/kiosque.ico
 	@mkdir -p $(dir $@)
