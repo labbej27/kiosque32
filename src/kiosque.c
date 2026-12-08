@@ -317,13 +317,9 @@ static void load_settings(void)
 
 static void home_page(void)
 {
-    static const char *desc[5] = {
-        "telnet  go.minipavi.fr",
-        "telnet  minitel.labbej.fr",
-        "ws      3615co.de",
-        "ws      3611.re",
-        "ws      mntl.joher.com",
-    };
+    /* 40 colonnes : pavé en 2-4, nom en 6, protocole en 17, hôte en 24
+       (le plus long, minitel.labbej.fr, finit pile en colonne 40). */
+    static const char *proto[2] = { "telnet", "ws" };
     int i;
     state = ST_HOME;
     vdt_reset();
@@ -354,17 +350,20 @@ static void home_page(void)
         char n[2];
         n[0] = (char)('1' + i);
         n[1] = 0;
-        vat(9 + 2 * i, 3);
+        vat(9 + 2 * i, 2);
         vesc(0x43); vesc(0x5D);         /* jaune, inversé */
         vtext(" "); vtext(n); vtext(" ");
         vesc(0x5C); vesc(0x47);
         vtext(" ");
         vtext(sites[i].name);
-        vat(9 + 2 * i, 19);
+        vat(9 + 2 * i, 17);
         vesc(0x42);
-        vtext(desc[i]);
+        vtext(proto[sites[i].kind == NET_WS]);
+        vat(9 + 2 * i, 24);
+        vesc(0x42);
+        vtext(sites[i].host);
     }
-    vat(19, 3);
+    vat(19, 2);
     vesc(0x43); vesc(0x5D);
     vtext(" 6 ");
     vesc(0x5C); vesc(0x47);
@@ -887,7 +886,7 @@ static void command(int id)
         break;
     case IDC_ABOUT:
         MessageBox(hwnd,
-            APP_NAME ", version 0.1.2\n"
+            APP_NAME ", version 0.1.3\n"
             "Terminal Minitel en telnet et en WebSocket (ws://)\n"
             ABOUT_OS
             "(c) 2026 LABBEJ27 - licence MIT\n"
