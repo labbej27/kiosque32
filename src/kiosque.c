@@ -804,8 +804,12 @@ static void paint(HDC dc)
         FillRect(dc, &r, black);
     }
     if (show_bar) {
+        /* Vrai pinceau : (HBRUSH)(COLOR_BTNFACE + 1) ne marche dans FillRect
+           qu'à partir de Windows 95/NT ; sous Windows 3.1 rien n'est peint. */
+        HBRUSH face = CreateSolidBrush(GetSysColor(COLOR_BTNFACE));
         r.left = 0; r.top = FB_H * scale; r.right = client_w(); r.bottom = r.top + BAR_H;
-        FillRect(dc, &r, (HBRUSH)(COLOR_BTNFACE + 1));
+        FillRect(dc, &r, face);
+        DeleteObject(face);
     }
 }
 
@@ -886,7 +890,7 @@ static void command(int id)
         break;
     case IDC_ABOUT:
         MessageBox(hwnd,
-            APP_NAME ", version 0.1.3\n"
+            APP_NAME ", version 0.1.4\n"
             "Terminal Minitel en telnet et en WebSocket (ws://)\n"
             ABOUT_OS
             "(c) 2026 LABBEJ27 - licence MIT\n"

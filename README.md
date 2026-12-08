@@ -8,19 +8,23 @@ en deux versions tirées du même source :
 | `KIOSQUE32.EXE` (32 bits) | 34 Ko | 95, 98, Me, NT 4, 2000, XP et suivants, 32 et 64 bits | Windows 2000 Pro ✅ |
 | `KIOSQ16.EXE` (16 bits) | 78 Ko | 3.1 et 3.11 (avec une pile TCP/IP : Trumpet Winsock, Microsoft TCP/IP-32…), 95, 98, Me, NT 4, 2000, XP 32 bits | Windows 2000 Pro ✅, Windows pour Workgroups 3.11 + TCP/IP-32 ✅ |
 
-## Téléchargement (version 0.1.3)
+## Téléchargement (version 0.1.4)
 
 | Fichier | Pour |
 |---|---|
-| [**KIOSQUE32.EXE**](https://github.com/labbej27/kiosque32/releases/download/v0.1.3/KIOSQUE32.EXE) | Windows 95 à 11 (le plus courant) |
-| [**KIOSQ16.EXE**](https://github.com/labbej27/kiosque32/releases/download/v0.1.3/KIOSQ16.EXE) | Windows 3.1 / 3.11, ou si vous préférez la version 16 bits |
-| [**kiosque-0.1.3.zip**](https://github.com/labbej27/kiosque32/releases/download/v0.1.3/kiosque-0.1.3.zip) | les deux programmes et le mode d'emploi (`LISEZMOI.TXT`) |
+| [**KIOSQUE32.EXE**](https://github.com/labbej27/kiosque32/releases/download/v0.1.4/KIOSQUE32.EXE) | Windows 95 à 11 (le plus courant) |
+| [**KIOSQ16.EXE**](https://github.com/labbej27/kiosque32/releases/download/v0.1.4/KIOSQ16.EXE) | Windows 3.1 / 3.11, ou si vous préférez la version 16 bits |
+| [**kiosque-0.1.4.zip**](https://github.com/labbej27/kiosque32/releases/download/v0.1.4/kiosque-0.1.4.zip) | les deux programmes et le mode d'emploi (`LISEZMOI.TXT`) |
 
 Toutes les versions : [page des versions](https://github.com/labbej27/kiosque32/releases).
 Les deux programmes fonctionnent sur Windows 2000 Pro, et Kiosque 16 sous
 Windows pour Workgroups 3.11 ; les autres Windows restent à essayer.
 
-**Nouveau dans la 0.1.3** : la page d'accueil tient dans les 40 colonnes
+**Nouveau dans la 0.1.4** : sous Windows 3.1/3.11, le fond de la barre de
+touches était transparent (on voyait la fenêtre de derrière) ; il est
+maintenant gris.
+
+**Dans la 0.1.3** : la page d'accueil tient dans les 40 colonnes
 (`minitel.labbej.fr` débordait sur la ligne suivante). Kiosque 16 est testé
 sous Windows pour Workgroups 3.11 avec Microsoft TCP/IP-32, en telnet et en
 WebSocket.
@@ -90,7 +94,7 @@ change, et les serveurs qui envoient la commande PRO3 le règlent eux-mêmes.
 ×2 ou ×3, barre des touches. Les réglages et la dernière adresse sont gardés
 dans `kiosque32.ini`, à côté du programme.
 
-## Limites (version 0.1.3)
+## Limites (version 0.1.4)
 
 - Pas de `wss://` (WebSocket chiffré) : Windows 2000 ne connaît pas TLS 1.2.
 - Interface en français seulement.
