@@ -20,7 +20,7 @@ LANGUAGE LANG_FRENCH, SUBLANG_FRENCH
 #define OS 0x4L
 #define ABOUT_ITEM "À &propos de Kiosque 32"
 #define NOPREFIX "Sans préfixe, Kiosque 32 utilise telnet (port 23 par défaut)."
-#define DESCR "Kiosque 32, terminal Minitel telnet et WebSocket"
+#define DESCR "Kiosque 32, terminal Minitel telnet, WebSocket et modem"
 #endif
 
 IDI_KIOSQUE ICON "kiosque.ico"
@@ -36,6 +36,9 @@ BEGIN
         MENUITEM "&5  HACKER\tWebSocket", IDC_SITE + 4
         MENUITEM SEPARATOR
         MENUITEM "&Autre adresse...", IDC_OTHER
+#ifndef KIOSQUE16
+        MENUITEM "&Modem (téléphone)...", IDC_MODEM
+#endif
         MENUITEM "&Déconnecter\tF8", IDC_HANGUP
         MENUITEM "Écho &local", IDC_ECHO
         MENUITEM SEPARATOR
@@ -72,6 +75,26 @@ BEGIN
     DEFPUSHBUTTON "Connexion", IDOK, 128, 84, 50, 14
     PUSHBUTTON "Annuler", IDCANCEL, 182, 84, 50, 14
 END
+
+#ifndef KIOSQUE16
+IDD_MODEM DIALOG 0, 0, 240, 136
+STYLE DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Appel par modem"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "Port série du modem :", -1, 8, 10, 90, 10
+    EDITTEXT IDE_PORT, 100, 8, 50, 13, ES_AUTOHSCROLL | ES_UPPERCASE
+    LTEXT "(COM1, COM2...)", -1, 156, 10, 76, 10
+    LTEXT "Numéro à composer :", -1, 8, 30, 90, 10
+    EDITTEXT IDE_NUMBER, 100, 28, 132, 13, ES_AUTOHSCROLL
+    LTEXT "Initialisation du modem (commandes séparées par | ) :", -1, 8, 50, 224, 10
+    EDITTEXT IDE_INIT, 8, 62, 224, 13, ES_AUTOHSCROLL
+    LTEXT "Par défaut : ATZ. Pour forcer le V.23 sur certains modems :", -1, 8, 80, 224, 10
+    LTEXT "ATZ|AT+MS=3,0  (la notice du modem donne la commande exacte)", -1, 8, 90, 224, 10
+    DEFPUSHBUTTON "Appeler", IDOK, 128, 114, 50, 14
+    PUSHBUTTON "Annuler", IDCANCEL, 182, 114, 50, 14
+END
+#endif
 
 1 VERSIONINFO
 FILEVERSION 0,1,5,0

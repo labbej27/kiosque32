@@ -9,7 +9,8 @@
      TCP/IP, 95, 98 et les NT 32 bits (2000, XP) qui lancent les programmes
      16 bits.
    Interface Windows de base (user, gdi), réseau Winsock 1.1 en mode
-   asynchrone (WSAAsyncSelect). */
+   asynchrone (WSAAsyncSelect). Kiosque 32 sait aussi appeler un service
+   par un modem branché sur un port série (V.23, voir modem.c). */
 #ifndef KIOSQUE16
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -20,6 +21,11 @@
 #include "fb.h"
 #include "vdt.h"
 #include "proto.h"
+#ifndef KIOSQUE16
+#define HAVE_MODEM
+#include "modem.h"
+#include "pce.h"
+#endif
 
 #ifdef KIOSQUE16
 #define APP_NAME   "Kiosque 16"
@@ -32,6 +38,7 @@
 #define HOME_L1    "Version 16 bits : Windows 3.1, 95, 98,"
 #define HOME_L2    "NT 4, 2000 et XP 32 bits."
 #define ABOUT_OS   "pour Windows 3.1 (avec une pile TCP/IP), 95, 98,\nMe, NT 4, 2000 et XP 32 bits.\n\n"
+#define ABOUT_PROTO "Terminal Minitel en telnet et en WebSocket (ws://)\n"
 #else
 #define APP_NAME   "Kiosque 32"
 #define INI_NAME   "kiosque32.ini"
@@ -40,9 +47,10 @@
 #define TAB        "\t"
 #define UI_FONT    DEFAULT_GUI_FONT
 #define HOME_TITLE " KIOSQUE 32"
-#define HOME_L1    "Telnet et WebSocket, de Windows 95 à"
-#define HOME_L2    "aujourd'hui."
+#define HOME_L1    "Telnet, WebSocket et modem, de Windows"
+#define HOME_L2    "95 à aujourd'hui."
 #define ABOUT_OS   "pour Windows 95, 98, NT 4, 2000, XP et suivants.\n\n"
+#define ABOUT_PROTO "Terminal Minitel en telnet, en WebSocket (ws://)\net par modem (V.23)\n"
 #endif
 #ifndef MAX_PATH
 #define MAX_PATH   260
@@ -54,6 +62,8 @@
 #define WM_HOST    (WM_USER + 102)
 #define TIMER_TICK 1
 #define TIMER_WS   2
+#define TIMER_COM  3                   /* lecture du port série */
+#define TIMER_DIAL 4                   /* délai de réponse du modem */
 #define BAR_H      30
 #define MIN_W      640
 
@@ -76,7 +86,7 @@ static const struct site sites[5] = {
 };
 
 /* --- état ------------------------------------------------------------ */
-enum { ST_HOME, ST_RESOLVING, ST_CONNECTING, ST_HANDSHAKE, ST_ONLINE, ST_ENDED };
+enum { ST_HOME, ST_RESOLVING, ST_CONNECTING, ST_HANDSHAKE, ST_DIALING, ST_ONLINE, ST_ENDED };
 static int state = ST_HOME;
 static HWND hwnd;
 static HINSTANCE hinst;
@@ -96,6 +106,17 @@ static char last_addr[200];
 
 static unsigned char outq[8192];
 static int outq_len;
+
+#ifdef HAVE_MODEM
+/* --- modem ---------------------------------------------------------------
+   Réglages (section [modem] du fichier .ini) et conversation AT en cours. */
+static char m_port[16], m_number[64], m_init[128];
+static unsigned long m_speed;
+static int m_step;                     /* commande d'initialisation en cours, -1 : ATDT envoyé */
+static char m_cmd[64];                 /* dernière commande envoyée */
+static char m_line[96];                /* ligne de réponse en cours */
+static int m_line_len, m_dcd_seen, m_nc, m_skip;
+#endif
 
 /* --- petites aides ----------------------------------------------------- */
 
@@ -285,7 +306,7 @@ static void set_title(void)
 
 static void save_settings(void)
 {
-    char n[8];
+    char n[12];
     n[0] = 0; put_num(n, scale);
     WritePrivateProfileString("kiosque", "taille", n, ini_path);
     n[0] = 0; put_num(n, grey);
@@ -295,6 +316,13 @@ static void save_settings(void)
     n[0] = 0; put_num(n, echo_pref);
     WritePrivateProfileString("kiosque", "echo", n, ini_path);
     WritePrivateProfileString("kiosque", "adresse", last_addr, ini_path);
+#ifdef HAVE_MODEM
+    WritePrivateProfileString("modem", "port", m_port, ini_path);
+    WritePrivateProfileString("modem", "numero", m_number, ini_path);
+    WritePrivateProfileString("modem", "init", m_init, ini_path);
+    n[0] = 0; put_num(n, m_speed);
+    WritePrivateProfileString("modem", "vitesse", n, ini_path);
+#endif
 }
 
 static void load_settings(void)
@@ -311,6 +339,21 @@ static void load_settings(void)
     show_bar = GetPrivateProfileInt("kiosque", "barre", 1, ini_path) != 0;
     GetPrivateProfileString("kiosque", "adresse", "go.minipavi.fr:516", last_addr,
                              sizeof(last_addr), ini_path);
+#ifdef HAVE_MODEM
+    GetPrivateProfileString("modem", "port", "COM1", m_port, sizeof(m_port), ini_path);
+    GetPrivateProfileString("modem", "numero", "", m_number, sizeof(m_number), ini_path);
+    GetPrivateProfileString("modem", "init", "ATZ", m_init, sizeof(m_init), ini_path);
+    m_speed = (unsigned long)GetPrivateProfileInt("modem", "vitesse", 9600, ini_path);
+    if (m_speed < 1200) m_speed = 9600;
+    if (GetPrivateProfileInt("modem", "trace", 0, ini_path)) {
+        char t[MAX_PATH];
+        strcpy(t, ini_path);
+        p = t + strlen(t);
+        while (p > t && p[-1] != '\\') --p;
+        strcpy(p, "modem.log");          /* à côté de l'exécutable */
+        modem_trace(t);
+    }
+#endif
 }
 
 /* --- page d'accueil ----------------------------------------------------- */
@@ -368,6 +411,13 @@ static void home_page(void)
     vtext(" 6 ");
     vesc(0x5C); vesc(0x47);
     vtext(" Autre adresse...");
+#ifdef HAVE_MODEM
+    vat(21, 2);
+    vesc(0x43); vesc(0x5D);
+    vtext(" 7 ");
+    vesc(0x5C); vesc(0x47);
+    vtext(" Modem (téléphone)...");
+#endif
     vat(22, 1);
     vesc(0x44);
     vdt_put(0x60); vdt_put(0x12); vdt_put(0x40 + 39);
@@ -394,6 +444,13 @@ static void sock_close(void)
     }
     outq_len = 0;
     KillTimer(hwnd, TIMER_WS);
+#ifdef HAVE_MODEM
+    if (modem_is_open()) {
+        KillTimer(hwnd, TIMER_COM);
+        KillTimer(hwnd, TIMER_DIAL);
+        modem_close();                  /* baisse DTR : le modem raccroche */
+    }
+#endif
 }
 
 static void flush_out(void)
@@ -578,13 +635,284 @@ static void on_sock(WPARAM wp, LPARAM lp)
     }
 }
 
-/* Adresse tapée : [telnet://|ws://|tcp://]hôte[:port][/chemin] */
+#ifdef HAVE_MODEM
+/* --- modem ----------------------------------------------------------------
+   Appel : les commandes d'initialisation (séparées par « | »), chacune
+   attend OK, puis ATDT<numéro> ; CONNECT met en ligne. En ligne, les
+   octets passent tels quels (le port est en 7 bits, parité paire). La fin
+   d'appel se voit à la chute de la porteuse (CD), ou à « NO CARRIER »
+   pour un modem qui garde CD levé. */
+
+static void modem_out(const unsigned char *p, int n)
+{
+    modem_write(p, n);
+}
+
+/* n-ième commande de m_init ; 0 s'il n'y en a plus. */
+static int init_command(int k, char *o, int max)
+{
+    const char *s = m_init;
+    int i = 0;
+    while (k > 0 && *s) {
+        if (*s++ == '|') --k;
+    }
+    while (*s == ' ') ++s;
+    if (k > 0 || !*s) return 0;
+    while (*s && *s != '|' && i < max - 1) o[i++] = *s++;
+    while (i > 0 && o[i - 1] == ' ') --i;
+    o[i] = 0;
+    return i > 0;
+}
+
+static void modem_send_cmd(const char *c, UINT wait_ms)
+{
+    strcpy(m_cmd, c);
+    modem_write((const unsigned char *)c, (int)strlen(c));
+    modem_write((const unsigned char *)"\r", 1);
+    SetTimer(hwnd, TIMER_DIAL, wait_ms, NULL);
+}
+
+static void modem_next(void)
+{
+    char c[64], m[120];
+    if (m_step >= 0 && init_command(m_step, c, sizeof(c))) {
+        strcpy(m, "Modem ");
+        strcat(m, m_port);
+        strcat(m, " : ");
+        strcat(m, c);
+        status(m);
+        flush_screen();
+        modem_send_cmd(c, 5000);
+        return;
+    }
+    m_step = -1;
+    strcpy(c, "ATDT");
+    strcat(c, m_number);
+    strcpy(m, "Numérotation du ");
+    strcat(m, m_number);
+    strcat(m, "...");
+    status(m);
+    flush_screen();
+    modem_send_cmd(c, 60000);           /* sonnerie et négociation V.23 */
+}
+
+static void modem_online(const char *line)
+{
+    KillTimer(hwnd, TIMER_DIAL);
+    strcat(c_label, " ");
+    strcat(c_label, line);
+    vdt_reset();
+    vdt_grey = (unsigned char)grey;
+    vdt_echo = (unsigned char)c_echo;
+    proto_init(NET_TCP, sink, modem_out, GetTickCount());
+    m_dcd_seen = modem_carrier();
+    m_nc = 0;
+    m_skip = 1;                         /* fin de la ligne CONNECT */
+    pce_reset(modem_out);
+    vdt_pce = 0;
+    state = ST_ONLINE;
+    set_title();
+    flush_screen();
+}
+
+/* Une ligne de réponse du modem pendant l'appel. */
+static void modem_line(const char *l)
+{
+    char m[120];
+    if (!*l || starts(l, "at") || starts(l, "ring"))
+        return;                         /* écho de la commande, sonnerie */
+    if (starts(l, "ok")) {
+        if (m_step >= 0) {
+            ++m_step;
+            modem_next();
+        }
+        return;
+    }
+    if (starts(l, "connect")) {
+        modem_online(l);
+        return;
+    }
+    if (starts(l, "busy"))
+        ended("Occupé. Une touche : accueil.");
+    else if (starts(l, "no dial"))
+        ended("Pas de tonalité : vérifiez la ligne.");
+    else if (starts(l, "no answer"))
+        ended("Pas de réponse. Une touche : accueil.");
+    else if (starts(l, "no carrier"))
+        ended("Pas de porteuse : le service n'a pas répondu en modem.");
+    else if (starts(l, "error")) {
+        strcpy(m, "Le modem refuse ");
+        strcat(m, m_cmd);
+        ended(m);
+    }
+}
+
+/* Lecture du port, toutes les 50 ms. */
+static void modem_poll(void)
+{
+    static unsigned char b[512];
+    static const char nc[] = "NO CARRIER";
+    int n, i;
+    if (!modem_is_open())
+        return;
+    n = modem_read(b, sizeof(b));
+    for (i = 0; i < n && state == ST_DIALING; ++i) {
+        unsigned char c = b[i] & 0x7F;
+        if (c == '\r' || c == '\n') {
+            m_line[m_line_len] = 0;
+            m_line_len = 0;
+            modem_line(m_line);
+        } else if (c >= 0x20 && m_line_len < (int)sizeof(m_line) - 1) {
+            m_line[m_line_len++] = (char)c;
+        }
+    }
+    if (state != ST_ONLINE)
+        return;
+    if (i < n) {
+        int k, j = 0;
+        for (k = i; k < n; ++k) {
+            unsigned char c = b[k] & 0x7F;
+            if (m_skip && (c == '\r' || c == '\n'))
+                continue;
+            m_skip = 0;
+            /* « NO CARRIER » : le modem est revenu en mode commande */
+            m_nc = (c == (unsigned char)nc[m_nc]) ? m_nc + 1 : (c == 'N');
+            if (!nc[m_nc]) {
+                after_data();
+                ended("Fin de communication. Une touche : accueil.");
+                return;
+            }
+            b[j++] = c;
+        }
+        {
+            /* tampon séparé : un bloc qui se termine rend d'un coup ses
+               15 octets, plus que ce qui vient d'être lu */
+            static unsigned char v[sizeof(b) + 16];
+            j = pce_filter(b, j, v, GetTickCount());
+            vdt_pce = pce_on;
+            if (j) {
+                proto_feed(v, j);
+                after_data();
+            }
+        }
+    }
+    pce_tick(GetTickCount());
+    if (modem_carrier())
+        m_dcd_seen = 1;
+    else if (m_dcd_seen)
+        ended("Fin de communication. Une touche : accueil.");
+}
+
+static void modem_dial(const char *port, const char *number)
+{
+    int r;
+    char m[120];
+    if (state != ST_HOME && state != ST_ENDED)
+        hang_up();
+    if (state == ST_ENDED)
+        home_page();
+    if (port && *port) {
+        strcpy(m_port, port);
+    }
+    if (number) {
+        strcpy(m_number, number);
+    }
+    if (!m_number[0]) {
+        MessageBox(hwnd, "Indiquez le numéro à composer.", APP_NAME, MB_ICONEXCLAMATION);
+        return;
+    }
+    c_echo = echo_pref;
+    strcpy(c_label, "modem ");
+    strcat(c_label, m_port);
+    strcat(c_label, " : ");
+    strcat(c_label, m_number);
+    r = modem_open(m_port, m_speed);
+    if (r) {
+        strcpy(m, m_port);
+        strcat(m, r == -1 ? " introuvable ou déjà utilisé." : " : réglages refusés.");
+        state = ST_ENDED;
+        status(m);
+        set_title();
+        flush_screen();
+        return;
+    }
+    state = ST_DIALING;
+    m_step = 0;
+    m_line_len = 0;
+    set_title();
+    SetTimer(hwnd, TIMER_COM, 50, NULL);
+    modem_next();
+}
+
+/* modem:[COMn:]numéro */
+static void modem_address(const char *s)
+{
+    char port[16], number[64];
+    int i = 0;
+    const char *c = s;
+    while (*c && *c != ':') ++c;
+    port[0] = 0;
+    if (*c == ':' && starts(s, "com")) {
+        while (s < c && i < (int)sizeof(port) - 1) port[i++] = *s++;
+        port[i] = 0;
+        s = c + 1;
+    }
+    i = 0;
+    while (*s && *s != ' ' && i < (int)sizeof(number) - 1) number[i++] = *s++;
+    number[i] = 0;
+    modem_dial(port, number);
+}
+
+BOOL CALLBACK modem_proc(HWND dlg, UINT msg, WPARAM wp, LPARAM lp)
+{
+    (void)lp;
+    switch (msg) {
+    case WM_INITDIALOG:
+        SetDlgItemText(dlg, IDE_PORT, m_port);
+        SetDlgItemText(dlg, IDE_NUMBER, m_number);
+        SetDlgItemText(dlg, IDE_INIT, m_init);
+        SetFocus(GetDlgItem(dlg, IDE_NUMBER));
+        SendDlgItemMessage(dlg, IDE_NUMBER, EM_SETSEL, 0, -1);
+        return FALSE;                   /* le focus est déjà placé */
+    case WM_COMMAND:
+        if (LOWORD(wp) == IDOK) {
+            GetDlgItemText(dlg, IDE_PORT, m_port, sizeof(m_port));
+            GetDlgItemText(dlg, IDE_NUMBER, m_number, sizeof(m_number));
+            GetDlgItemText(dlg, IDE_INIT, m_init, sizeof(m_init));
+            if (!m_port[0]) strcpy(m_port, "COM1");
+            save_settings();
+            EndDialog(dlg, 1);
+            return TRUE;
+        }
+        if (LOWORD(wp) == IDCANCEL) {
+            EndDialog(dlg, 0);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static void ask_modem(void)
+{
+    if (DialogBoxParam(hinst, MAKEINTRESOURCE(IDD_MODEM), hwnd, (DLGPROC)modem_proc, 0) == 1)
+        modem_dial(NULL, NULL);
+}
+#endif
+
+/* Adresse tapée : [telnet://|ws://|tcp://]hôte[:port][/chemin],
+   ou modem:[COMn:]numéro (Kiosque 32) */
 static void connect_address(const char *s)
 {
     char host[128], path[128];
     int kind = NET_TELNET, i = 0;
     long port;
     while (*s == ' ') ++s;
+#ifdef HAVE_MODEM
+    if (starts(s, "modem:")) {
+        modem_address(s + 6);
+        return;
+    }
+#endif
     if (starts(s, "wss://")) {
         MessageBox(hwnd, "Les adresses wss:// (WebSocket chiffré) ne sont pas encore\n"
                           "prises en charge. Essayez ws:// ou telnet.", APP_NAME, MB_ICONINFORMATION);
@@ -682,6 +1010,11 @@ static void home_choice(int k)
     } else if (k == '6') {
         ask_address();
     }
+#ifdef HAVE_MODEM
+    else if (k == '7') {
+        ask_modem();
+    }
+#endif
 }
 
 static int on_keydown(WPARAM vk)
@@ -856,6 +1189,9 @@ static void command(int id)
     }
     switch (id) {
     case IDC_OTHER: ask_address(); break;
+#ifdef HAVE_MODEM
+    case IDC_MODEM: ask_modem(); break;
+#endif
     case IDC_HANGUP: if (state != ST_HOME) hang_up(); break;
     case IDC_QUIT: DestroyWindow(hwnd); break;
     case IDC_COLOR:
@@ -891,7 +1227,7 @@ static void command(int id)
     case IDC_ABOUT:
         MessageBox(hwnd,
             APP_NAME ", version 0.1.5\n"
-            "Terminal Minitel en telnet et en WebSocket (ws://)\n"
+            ABOUT_PROTO
             ABOUT_OS
             "(c) 2026 LABBEJ27 - licence MIT\n"
             "Police : unscii de viznut (domaine public).\n\n"
@@ -940,6 +1276,15 @@ LRESULT CALLBACK EXPORT wnd_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
             KillTimer(h, TIMER_WS);
             if (state == ST_HANDSHAKE)
                 ended("Le serveur WebSocket ne répond pas.");
+#ifdef HAVE_MODEM
+        } else if (wp == TIMER_COM) {
+            modem_poll();
+        } else if (wp == TIMER_DIAL) {
+            KillTimer(h, TIMER_DIAL);
+            if (state == ST_DIALING)
+                ended(m_step >= 0 ? "Le modem ne répond pas : vérifiez le port et le câble."
+                                  : "Pas de connexion : le service n'a pas répondu.");
+#endif
         } else if (wp == TIMER_TICK) {
             ++ticks;
             if (ticks % 5 == 0) {       /* curseur : 0,5 s */

@@ -45,6 +45,7 @@ static const unsigned char blank[10] = { 0 };
 unsigned char vdt_reply[8];
 unsigned char vdt_reply_len;
 unsigned char vdt_lower;
+unsigned char vdt_pce;
 unsigned char vdt_echo;
 unsigned char vdt_cursor_on;
 unsigned char vdt_grey;
@@ -462,6 +463,17 @@ static void set_reply(const char *s, unsigned char n)
     }
 }
 
+/* REP STATUS FONCTIONNEMENT : ESC : s, puis b1 rouleau, b2 PCE,
+   b3 minuscules, b6 toujours à 1 ; 40 colonnes. */
+static void status_reply(void)
+{
+    char r[4];
+    r[0] = 0x1B; r[1] = 0x3A; r[2] = 0x73;
+    r[3] = (char)(0x40 | (page_mode ? 0 : 0x02) | (vdt_pce ? 0x04 : 0)
+                  | (vdt_lower ? 0x08 : 0));
+    set_reply(r, 4);
+}
+
 static void do_pro(void)
 {
     if (pro_n == 1) {
@@ -471,6 +483,8 @@ static void do_pro(void)
 #else
             set_reply("\x01" "Em3" "\x04", 5);    /* émulateur Kiosque 32 */
 #endif
+        else if (pro[0] == 0x72)                  /* STATUS FONCTIONNEMENT */
+            status_reply();
     } else if (pro_n == 2) {
         if (pro[0] == 0x69 || pro[0] == 0x6A) {   /* début / fin de fonction */
             unsigned char on = pro[0] == 0x69;
@@ -478,6 +492,9 @@ static void do_pro(void)
                 page_mode = !on;                  /* mode rouleau */
             else if (pro[1] == 0x45)
                 vdt_lower = on;                   /* clavier minuscules */
+            /* Le Minitel répond toujours par son statut ; la PCE (0x44)
+               est décodée par pce.c, en amont, sur une ligne modem. */
+            status_reply();
         }
     } else {
         if ((pro[0] == 0x60 || pro[0] == 0x61) && pro[1] == 0x58 && pro[2] == 0x51)
@@ -702,6 +719,14 @@ static void esc(unsigned char c)
 void vdt_put(unsigned char c)
 {
     c &= 0x7F;
+    /* SUB (caractère reçu faux) au milieu d'une séquence : la séquence est
+       abandonnée et le pavé d'erreur affiché, plutôt que de prendre le
+       caractère faux pour un paramètre (une position, une couleur...). */
+    if (c == 0x1A && state != S_NORMAL) {
+        state = S_NORMAL;
+        print(0x7F);
+        return;
+    }
     switch (state) {
     case S_NORMAL:
         if (c < 0x20) control(c);

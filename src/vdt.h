@@ -14,6 +14,7 @@ void vdt_redraw(void);                /* tout redessiner (couleur / gris) */
 extern unsigned char vdt_reply[8];
 extern unsigned char vdt_reply_len;
 
+extern unsigned char vdt_pce;         /* PCE en cours (statut renvoyé au serveur) */
 extern unsigned char vdt_lower;       /* clavier en minuscules (PRO2 iE) */
 extern unsigned char vdt_echo;        /* écho local du clavier */
 extern unsigned char vdt_cursor_on;

@@ -7,8 +7,8 @@ CROSS  ?= i686-w64-mingw32-
 CC      = $(CROSS)gcc
 WINDRES = $(CROSS)windres
 
-SRC     = kiosque.c vdt.c fb.c font.c proto.c mini.c
-HDR     = fb.h font.h ids.h mini.h proto.h vdt.h
+SRC     = kiosque.c vdt.c fb.c font.c proto.c mini.c modem.c pce.c
+HDR     = fb.h font.h ids.h mini.h proto.h vdt.h modem.h pce.h
 CFLAGS  = -Os -march=i486 -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
           -fno-stack-protector -fno-asynchronous-unwind-tables -fno-ident \
           -D_WIN32_WINNT=0x0400 -DWINVER=0x0400 -Wall -Wextra -Wno-unused-parameter \
