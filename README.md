@@ -8,19 +8,25 @@ en deux versions tirées du même source :
 | `KIOSQUE32.EXE` (32 bits) | 34 Ko | 95, 98, Me, NT 4, 2000, XP et suivants, 32 et 64 bits | Windows 2000 Pro ✅ |
 | `KIOSQ16.EXE` (16 bits) | 78 Ko | 3.1 et 3.11 (avec une pile TCP/IP : Trumpet Winsock, Microsoft TCP/IP-32…), 95, 98, Me, NT 4, 2000, XP 32 bits | Windows 2000 Pro ✅, Windows pour Workgroups 3.11 + TCP/IP-32 ✅ |
 
-## Téléchargement (version 0.1.4)
+## Téléchargement (version 0.1.5)
 
 | Fichier | Pour |
 |---|---|
-| [**KIOSQUE32.EXE**](https://github.com/labbej27/kiosque32/releases/download/v0.1.4/KIOSQUE32.EXE) | Windows 95 à 11 (le plus courant) |
-| [**KIOSQ16.EXE**](https://github.com/labbej27/kiosque32/releases/download/v0.1.4/KIOSQ16.EXE) | Windows 3.1 / 3.11, ou si vous préférez la version 16 bits |
-| [**kiosque-0.1.4.zip**](https://github.com/labbej27/kiosque32/releases/download/v0.1.4/kiosque-0.1.4.zip) | les deux programmes et le mode d'emploi (`LISEZMOI.TXT`) |
+| [**KIOSQUE32.EXE**](https://github.com/labbej27/kiosque32/releases/download/v0.1.5/KIOSQUE32.EXE) | Windows 95 à 11 (le plus courant) |
+| [**KIOSQ16.EXE**](https://github.com/labbej27/kiosque32/releases/download/v0.1.5/KIOSQ16.EXE) | Windows 3.1 / 3.11, ou si vous préférez la version 16 bits |
+| [**kiosque-0.1.5.zip**](https://github.com/labbej27/kiosque32/releases/download/v0.1.5/kiosque-0.1.5.zip) | les deux programmes et le mode d'emploi (`LISEZMOI.TXT`) |
 
 Toutes les versions : [page des versions](https://github.com/labbej27/kiosque32/releases).
 Les deux programmes fonctionnent sur Windows 2000 Pro, et Kiosque 16 sous
 Windows pour Workgroups 3.11 ; les autres Windows restent à essayer.
 
-**Nouveau dans la 0.1.4** : sous Windows 3.1/3.11, le fond de la barre de
+**Nouveau dans la 0.1.5** : le terminal se présente aux serveurs comme
+« Em3 » (ou « Em1 » pour Kiosque 16) au lieu de « W32 » (« W16 »).
+« Em » signale un émulateur, comme EmU pour EMinEx ; le dernier caractère
+dit lequel (Em1 Kiosque 16, Em3 Kiosque 32, Em6 Kiosque 64). Convention
+convenue avec MiniPavi et SonyTEL.
+
+**Dans la 0.1.4** : sous Windows 3.1/3.11, le fond de la barre de
 touches était transparent (on voyait la fenêtre de derrière) ; il est
 maintenant gris.
 
@@ -33,10 +39,6 @@ WebSocket.
 affichés : logos et images fines des serveurs qui les utilisent (essayez le
 code `5570*DRCS` sur MiniPAVI). Le terminal se présente aux serveurs comme
 « W32 » (ou « W16 ») au lieu de se faire passer pour un Minitel 1B.
-
-**Prochaine version** : l'identifiant devient « Em3 » (« Em1 » pour
-Kiosque 16, « Em6 » pour Kiosque 64). « Em » signale un émulateur, comme
-EmU pour EMinEx, et respecte mieux le format du STUM.
 
 **Dans la 0.1.1** : `{` `|` `}` sont des traits verticaux et `_` un
 trait en bas, comme sur un Minitel (le logo de HACKER s'affiche enfin
@@ -98,7 +100,7 @@ change, et les serveurs qui envoient la commande PRO3 le règlent eux-mêmes.
 ×2 ou ×3, barre des touches. Les réglages et la dernière adresse sont gardés
 dans `kiosque32.ini`, à côté du programme.
 
-## Limites (version 0.1.4)
+## Limites (version 0.1.5)
 
 - Pas de `wss://` (WebSocket chiffré) : Windows 2000 ne connaît pas TLS 1.2.
 - Interface en français seulement.
