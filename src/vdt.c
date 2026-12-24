@@ -467,9 +467,9 @@ static void do_pro(void)
     if (pro_n == 1) {
         if (pro[0] == 0x7B)                       /* ENQROM : identification */
 #ifdef KIOSQUE16
-            set_reply("\x01" "W16" "\x04", 5);    /* identifiant : Kiosque 16 */
+            set_reply("\x01" "Em1" "\x04", 5);    /* émulateur Kiosque 16 */
 #else
-            set_reply("\x01" "W32" "\x04", 5);    /* identifiant : Kiosque 32 */
+            set_reply("\x01" "Em3" "\x04", 5);    /* émulateur Kiosque 32 */
 #endif
     } else if (pro_n == 2) {
         if (pro[0] == 0x69 || pro[0] == 0x6A) {   /* début / fin de fonction */

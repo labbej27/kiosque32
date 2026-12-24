@@ -34,6 +34,10 @@ affichés : logos et images fines des serveurs qui les utilisent (essayez le
 code `5570*DRCS` sur MiniPAVI). Le terminal se présente aux serveurs comme
 « W32 » (ou « W16 ») au lieu de se faire passer pour un Minitel 1B.
 
+**Prochaine version** : l'identifiant devient « Em3 » (« Em1 » pour
+Kiosque 16, « Em6 » pour Kiosque 64). « Em » signale un émulateur, comme
+EmU pour EMinEx, et respecte mieux le format du STUM.
+
 **Dans la 0.1.1** : `{` `|` `}` sont des traits verticaux et `_` un
 trait en bas, comme sur un Minitel (le logo de HACKER s'affiche enfin
 correctement), et l'espace qui ferme une zone soulignée n'est plus soulignée.
