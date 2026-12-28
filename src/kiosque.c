@@ -1226,7 +1226,7 @@ static void command(int id)
         break;
     case IDC_ABOUT:
         MessageBox(hwnd,
-            APP_NAME ", version 0.1.5\n"
+            APP_NAME ", version 0.1.6\n"
             ABOUT_PROTO
             ABOUT_OS
             "(c) 2026 LABBEJ27 - licence MIT\n"
