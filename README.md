@@ -20,6 +20,10 @@ Toutes les versions : [page des versions](https://github.com/labbej27/kiosque32/
 Les deux programmes fonctionnent sur Windows 2000 Pro, et Kiosque 16 sous
 Windows pour Workgroups 3.11 ; les autres Windows restent à essayer.
 
+**Prochaine version** : Kiosque 32 sait appeler un service Minitel par la
+ligne téléphonique, avec un vrai modem en V.23 (voir *Appel par modem*).
+Déjà dans le source, pas encore dans les fichiers à télécharger ci-dessus.
+
 **Nouveau dans la 0.1.5** : le terminal se présente aux serveurs comme
 « Em3 » (ou « Em1 » pour Kiosque 16) au lieu de « W32 » (« W16 »).
 « Em » signale un émulateur, comme EmU pour EMinEx ; le dernier caractère
@@ -66,6 +70,28 @@ Au démarrage, la page d'accueil propose les services :
 
 On peut aussi passer l'adresse en ligne de commande :
 `KIOSQUE32.EXE ws://3611.re/ws`.
+
+### Appel par modem (Kiosque 32 seulement)
+
+La touche **7** de l'accueil compose un numéro avec un modem en V.23
+(1200/75 bauds), sur un port série ou en USB s'il apparaît comme un port COM.
+Testé sous Windows XP avec un Olitec Smart Memory 56K, et avec un
+USRobotics 56K USB.
+
+| Champ | Valeur |
+|---|---|
+| Port série | `COM1`, `COM3`… (voir le Gestionnaire de périphériques) |
+| Numéro | le numéro du service |
+| Initialisation | `ATZ` par défaut ; plusieurs commandes se séparent par `\|` |
+
+Certains modems ne passent en V.23 que si on le demande, par exemple
+`ATZ|AT+MS=3,0` ; la commande exacte est dans la notice du modem.
+La correction d'erreurs du Minitel (PCE) est prise en charge, et un caractère
+reçu avec une erreur de parité s'affiche comme un pavé.
+
+Dans la section `[modem]` de `kiosque32.ini`, `vitesse=` règle la vitesse du
+port (9600 par défaut) et `trace=1` écrit un journal `modem.log` à côté du
+programme, utile si l'appel échoue. Kiosque 16 n'a pas cette fonction.
 
 ### Touches
 
